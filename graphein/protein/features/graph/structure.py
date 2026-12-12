@@ -6,6 +6,7 @@
 # License: MIT
 # Project Website: https://github.com/a-r-j/graphein
 # Code Repository: https://github.com/a-r-j/graphein
+import builtins
 import math
 
 import networkx as nx
@@ -43,19 +44,17 @@ def radius_of_gyration(G: nx.Graph, round: bool = False) -> float | int:
     :return: Radius of gyration in angstroms.
     :rtype: float
     """
-    masses = [
-        ATOMIC_MASSES[d["element_symbol"]] for _, d in G.nodes(data=True)
-    ]
-    total_mass = sum(masses)
-
-    coords = [d["coords"] for _, d in G.nodes(data=True)]
-    weighted_coords = [coord * mass for coord, mass in zip(coords, masses)]
-
-    rr = sum(
-        np.sum(w_coord * coord)
-        for w_coord, coord in zip(weighted_coords, coords)
+    masses = np.array(
+        [ATOMIC_MASSES[d["element_symbol"]] for _, d in G.nodes(data=True)],
+        dtype=float,
     )
-    mm = sum((sum(w_coord) / total_mass) ** 2 for w_coord in weighted_coords)
+    coords = np.array(
+        [d["coords"] for _, d in G.nodes(data=True)], dtype=float
+    )
+    total_mass = masses.sum()
 
-    rg = math.sqrt(rr / total_mass - mm)
-    return round(rg, 3) if round else rg
+    # Rg^2 = sum_i m_i |r_i - r_com|^2 / M
+    center_of_mass = masses @ coords / total_mass
+    sq_dist = np.sum((coords - center_of_mass) ** 2, axis=1)
+    rg = math.sqrt(masses @ sq_dist / total_mass)
+    return builtins.round(rg, 3) if round else rg
