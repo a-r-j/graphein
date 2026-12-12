@@ -44,7 +44,12 @@ def tm_score(
 
     l_target = y.shape[0]
 
-    d0_l_target = 1.24 * np.power(l_target - 15, 1 / 3) - 1.8
+    # As in TM-score/TM-align, d0 is 0.5 A for L <= 21, where the formula
+    # gives d0 < 0.5 (negative at L = 15 and NaN below)
+    if l_target > 21:
+        d0_l_target = 1.24 * np.cbrt(l_target - 15) - 1.8
+    else:
+        d0_l_target = 0.5
 
     di = torch.pairwise_distance(y_hat, y)
 
