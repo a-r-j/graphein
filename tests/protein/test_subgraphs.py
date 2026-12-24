@@ -299,6 +299,32 @@ def test_extract_subgraph_from_bond_type():
             assert bond not in BOND_TYPES
 
 
+def test_extract_subgraph_from_bond_type_keeps_input_edges():
+    """The input graph keeps its edge kinds, and the subgraph only has edges
+    of the requested bond types."""
+    file_path = Path(__file__).parent / "test_data/4hhb.pdb"
+    config = ProteinGraphConfig(
+        edge_construction_functions=[add_peptide_bonds, add_ionic_interactions]
+    )
+    G = construct_graph(path=str(file_path), config=config)
+    kinds_before = {(u, v): set(d["kind"]) for u, v, d in G.edges(data=True)}
+    assert any("peptide_bond" in kinds for kinds in kinds_before.values())
+
+    s_g = extract_subgraph_by_bond_type(G, ["ionic"])
+
+    kinds_after = {(u, v): d["kind"] for u, v, d in G.edges(data=True)}
+    assert kinds_after == kinds_before
+    assert all(d["kind"] == {"ionic"} for _, _, d in s_g.edges(data=True))
+    assert s_g.number_of_edges() == sum(
+        "ionic" in kinds for kinds in kinds_before.values()
+    )
+
+    # Selecting the nodes only does not change the graph either
+    extract_subgraph_by_bond_type(G, ["ionic"], return_node_list=True)
+    kinds_after = {(u, v): d["kind"] for u, v, d in G.edges(data=True)}
+    assert kinds_after == kinds_before
+
+
 def test_extract_k_hop_subgraph():
     """Tests k-hop subgraph extraction."""
     file_path = Path(__file__).parent / "test_data/4hhb.pdb"
