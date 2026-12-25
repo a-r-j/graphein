@@ -995,9 +995,12 @@ def _ring_stacking(
 
     Rings are the ring atoms of each node on residue graphs. On atom graphs,
     each conformer of a residue has a ring of its atoms with that alt_loc
-    and those without one, and every ring atom of one ring is joined to
-    every ring atom of the other. Rings missing any ring atom (e.g.
-    truncated side chains), with a NaN or infinite coordinate or whose
+    and those without one, and two rings are joined by one edge between
+    their representative atoms, as in GetContacts: the first by name of the
+    ring's :const:`~graphein.protein.resi_atoms.RING_NORMAL_ATOMS` (``CE1``
+    for ``PHE`` and ``TYR``, ``CD2`` for ``TRP``). Rings missing any ring
+    atom (e.g. truncated side chains), with a NaN or infinite coordinate or
+    whose
     :const:`~graphein.protein.resi_atoms.RING_NORMAL_ATOMS` are collinear are
     skipped, as are pairs of rings with the same centroid.
 
@@ -1031,7 +1034,11 @@ def _ring_stacking(
         normal = compute_ring_normal(ring)
         if not np.linalg.norm(normal) > 0:  # collinear normal atoms
             continue
-        rings.append(_ring_row(ring, normal=normal))
+        # GetContacts' representative atom; on residue graphs, its node is
+        # the residue's.
+        rep = min(RING_NORMAL_ATOMS[resname])
+        nodes = ring.loc[ring["atom_name"] == rep, "node_id"].unique()
+        rings.append(_ring_row(ring, normal=normal, nodes=nodes))
     if not rings:
         return
     rings = pd.DataFrame(rings)
@@ -1083,8 +1090,10 @@ def add_pi_stacking_interactions(
       (min(∠(n1, A1A2), ∠(n2, A1A2)) <= 45°).
 
     Angles are folded to [0°, 90°], since a ring normal can point to either
-    face of its ring. On atom graphs, every ring atom of one ring is joined
-    to every ring atom of the other. Rings with missing atoms are skipped.
+    face of its ring. On atom graphs, two rings are joined by one edge
+    between their representative atoms (``CE1`` for ``PHE`` and ``TYR``,
+    ``CD2`` for ``TRP``), as in GetContacts. Rings with missing atoms are
+    skipped.
 
     :param G: Protein graph to add edges to.
     :type G: nx.Graph
@@ -1101,14 +1110,16 @@ def add_pi_stacking_interactions(
 def add_t_stacking(
     G: nx.Graph,
     pdb_df: pd.DataFrame | None = None,
-    centroid_distance: float = 7.0,
+    centroid_distance: float = 5.0,
 ):
     """Adds T-shaped (edge-to-face) pi-stacking interactions between
     ``PHE``, ``TYR`` and ``TRP`` rings, with the angle criteria of
     GetContacts:
 
-    - Ring centroids within ``centroid_distance`` (|A1A2| <= 7.0 Å by
-      default; GetContacts uses 5.0 Å).
+    - Ring centroids within ``centroid_distance`` (|A1A2| <= 5.0 Å by
+      default). Near-ideal T-shapes have centroids about 5 Å apart, so
+      looser ones fall just outside: 4hhb ``A:PHE:33``-``A:PHE:43`` are
+      5.2 Å apart. Pass ``centroid_distance=7.0`` to include them.
     - Angle between the ring normals of 60° to 90° (60° <= ∠(n1, n2) <=
       90°).
     - Angle between either ring normal and the centroid vector <= 45°
@@ -1116,8 +1127,10 @@ def add_t_stacking(
       other's face.
 
     Angles are folded to [0°, 90°], since a ring normal can point to either
-    face of its ring. On atom graphs, every ring atom of one ring is joined
-    to every ring atom of the other. Rings with missing atoms are skipped.
+    face of its ring. On atom graphs, two rings are joined by one edge
+    between their representative atoms (``CE1`` for ``PHE`` and ``TYR``,
+    ``CD2`` for ``TRP``), as in GetContacts. Rings with missing atoms are
+    skipped.
 
     :param G: Protein graph to add edges to.
     :type G: nx.Graph
@@ -1125,7 +1138,7 @@ def add_t_stacking(
         (default), ``G.graph["raw_pdb_df"]``.
     :type pdb_df: pd.DataFrame, optional
     :param centroid_distance: Maximum distance between ring centroids
-        (Angstroms). Defaults to ``7.0``.
+        (Angstroms). Defaults to ``5.0``.
     :type centroid_distance: float
     """
     _ring_stacking(G, pdb_df, centroid_distance, (60, 90), "t_stacking")

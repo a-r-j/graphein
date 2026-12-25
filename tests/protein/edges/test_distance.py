@@ -1520,16 +1520,18 @@ def test_t_stacking_4hhb(chain):
     """4hhb PHE33-PHE43 are T-shaped (#518): centroids 5.2A apart, normals
     75-77 degrees apart, one normal 29 degrees from the centroid vector."""
     df = read_pdb_to_dataframe(DATA_PATH)
-    g = _stacking_graph(df)
+    g = _interaction_graph(
+        partial(distance.add_t_stacking, centroid_distance=7.0), df
+    )
     u, v = f"{chain}:PHE:33", f"{chain}:PHE:43"
     assert g.edges[u, v]["kind"] == {"t_stacking"}
 
 
-def test_t_stacking_centroid_distance():
+def test_t_stacking_centroid_distance_default():
+    """The default centroid distance is GetContacts' 5.0A, which leaves out
+    4hhb PHE33-PHE43 (5.2A)."""
     df = read_pdb_to_dataframe(DATA_PATH)
-    g = _interaction_graph(
-        partial(distance.add_t_stacking, centroid_distance=5.0), df
-    )
+    g = _interaction_graph(distance.add_t_stacking, df)
     assert not g.has_edge("A:PHE:33", "A:PHE:43")
 
 
@@ -1543,7 +1545,8 @@ def test_ring_stacking_truncated_ring(func, atom):
     would be off-centre."""
     df = read_pdb_to_dataframe(DATA_PATH)
     df = df.loc[~(_residue_atoms(df, "A:PHE:33") & (df["atom_name"] == atom))]
-    g = _interaction_graph(func, df)
+    # 7A, so that A:PHE:33 would have a T-stacking edge if it were kept
+    g = _interaction_graph(partial(func, centroid_distance=7.0), df)
     assert all("A:PHE:33" not in e for e in g.edges())
 
 
@@ -1558,29 +1561,50 @@ def test_ring_stacking_nan_coordinate(func, atom):
     is_atom = _residue_atoms(df, "A:PHE:33") & (df["atom_name"] == atom)
     assert is_atom.sum() == 1
     df.loc[is_atom, "x_coord"] = np.nan
-    g = _interaction_graph(func, df)
+    # 7A, so that A:PHE:33 would have a T-stacking edge if it were kept
+    g = _interaction_graph(partial(func, centroid_distance=7.0), df)
     assert all("A:PHE:33" not in e for e in g.edges())
 
 
-def test_ring_stacking_atom_graph():
-    """On atom graphs, every ring atom of one ring is joined to every ring
-    atom of the other."""
-    df, u, v = _stacked_phe(flip=True)
-    g = _stacking_graph(df, granularity="atom")
-    ring = ["CG", "CD1", "CD2", "CE1", "CE2", "CZ"]
-    pi = set(get_edges_by_bond_type(g, "pi_stacking"))
-    expected = {(f"{u}:{a}", f"{v}:{b}") for a in ring for b in ring}
-    assert {tuple(sorted(e)) for e in expected} <= {
-        tuple(sorted(e)) for e in pi
+def _between(g: nx.Graph, kind: str, u: str, v: str) -> set[frozenset]:
+    """Edges of ``kind`` between the atoms of residues ``u`` and ``v``."""
+    return {
+        frozenset((a, b))
+        for a, b in get_edges_by_bond_type(g, kind)
+        if {a.rsplit(":", 1)[0], b.rsplit(":", 1)[0]} == {u, v}
     }
-    t = {tuple(sorted(e)) for e in get_edges_by_bond_type(g, "t_stacking")}
-    assert ("A:PHE:33:CG", "A:PHE:43:CG") in t
 
 
-@pytest.mark.parametrize("atom", ["CZ", "CG"])
+def test_ring_stacking_atom_graph():
+    """On atom graphs, two stacked rings are joined by one edge between
+    their representative atoms, as in GetContacts: the first by name of
+    RING_NORMAL_ATOMS (CE1 for PHE and TYR, CD2 for TRP)."""
+    df, u, v = _stacked_phe(flip=True)
+    config = ProteinGraphConfig(
+        granularity="atom",
+        edge_construction_functions=[
+            distance.add_pi_stacking_interactions,
+            partial(distance.add_t_stacking, centroid_distance=7.0),
+        ],
+    )
+    g = construct_graph(config=config, df=df, name="test")
+    assert _between(g, "pi_stacking", u, v) == {
+        frozenset((f"{u}:CE1", f"{v}:CE1"))
+    }
+    assert _between(g, "t_stacking", "A:PHE:33", "A:PHE:43") == {
+        frozenset(("A:PHE:33:CE1", "A:PHE:43:CE1"))
+    }
+    stacked = {n for e in get_edges_by_bond_type(g, "t_stacking") for n in e}
+    trp = {n for n in stacked if n.split(":")[1] == "TRP"}
+    assert trp
+    assert all(n.rsplit(":", 1)[1] == "CD2" for n in trp)
+
+
+@pytest.mark.parametrize("atom", ["CZ", "CG", "CE1"])
 def test_ring_stacking_atom_graph_partial_alt_loc(atom):
     """On atom graphs, a ring with an alt_loc on one atom is one ring: the
-    atoms without an alt_loc join the chosen conformer's."""
+    atoms without an alt_loc join the chosen conformer's, and the pair gets
+    one edge between representative atoms."""
     df, u, v = _stacked_phe(flip=False)
     split = _residue_atoms(df, v) & (df["atom_name"] == atom)
     copied = df.loc[split].assign(alt_loc="B", occupancy=0.4)
@@ -1595,7 +1619,8 @@ def test_ring_stacking_atom_graph_partial_alt_loc(atom):
         for a, b in pi
         if {a.split(":")[0], b.split(":")[0]} == {"A", "Z"}
     ]
-    assert len(between) == 36
+    assert len(between) == 1
+    assert all(n.rsplit(":", 1)[1] == "CE1" for n in between[0])
 
 
 def test_ring_stacking_coincident_rings_no_warning():
