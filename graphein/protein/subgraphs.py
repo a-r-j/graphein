@@ -370,16 +370,7 @@ def extract_subgraph_by_bond_type(
     node_list = list(set(node_list))
     log.debug(f"Found {len(node_list)} nodes in the bond type subgraph.")
 
-    # Remove bond annotations
-    for _, _, d in g.edges(data=True):
-        for bond in list(d["kind"]):
-            if not inverse:
-                if bond not in bond_types:
-                    d["kind"].discard(bond)
-            elif inverse and bond in bond_types:
-                d["kind"].discard(bond)
-
-    return extract_subgraph_from_node_list(
+    s_g = extract_subgraph_from_node_list(
         g,
         node_list,
         filter_dataframe=filter_dataframe,
@@ -388,6 +379,22 @@ def extract_subgraph_by_bond_type(
         recompute_distmat=recompute_distmat,
         update_coords=update_coords,
     )
+    if return_node_list:
+        return s_g
+    if s_g is g:
+        # No node was selected, so we got the input graph back
+        s_g = g.copy()
+
+    # Remove bond annotations. The kind sets are shared with the edges of g,
+    # so they are replaced rather than modified.
+    for u, v, d in list(s_g.edges(data=True)):
+        kinds = {k for k in d["kind"] if (k in bond_types) != inverse}
+        if kinds:
+            d["kind"] = kinds
+        else:
+            s_g.remove_edge(u, v)
+
+    return s_g
 
 
 def extract_subgraph_from_secondary_structure(
