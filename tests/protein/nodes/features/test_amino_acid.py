@@ -10,6 +10,7 @@ from functools import partial
 
 import numpy as np
 import pandas as pd
+import pytest
 from pandas.testing import assert_series_equal
 
 from graphein.protein.config import ProteinGraphConfig
@@ -225,8 +226,8 @@ def test_hydrogen_bond_donor():
 
 
 def test_hydrogen_bond_features_residue_variants():
-    """Residue variants (D-amino acids, protonation states) get their parent's
-    side chain donors and acceptors; modified side chains don't."""
+    """D-amino acids get their parent's side chain donors and acceptors;
+    modified side chains don't."""
     for fn, key in [
         (hydrogen_bond_donor, "hbond_donors"),
         (hydrogen_bond_acceptor, "hbond_acceptors"),
@@ -241,11 +242,38 @@ def test_hydrogen_bond_features_residue_variants():
             return atom_feat, int(d[key])
 
         for variant, parent, atom in [
-            ("HID", "HIS", "ND1"),
-            ("HSE", "HIS", "NE2"),
+            ("DHI", "HIS", "ND1"),
             ("DSN", "SER", "OG"),
             ("DTY", "TYR", "OH"),
         ]:
             assert feat(variant, atom) == feat(parent, atom) != (0, 0)
         # Phosphoserine's OG is not the hydroxyl of serine
         assert feat("SEP", "OG") == (0, 0)
+
+
+@pytest.mark.parametrize(
+    "names,donors,acceptors",
+    [
+        (["HID", "HSD"], {"ND1": 1}, {"NE2": 1}),
+        (["HIE", "HSE"], {"NE2": 1}, {"ND1": 1}),
+        (["HIP", "HSP"], {"ND1": 1, "NE2": 1}, {}),
+        (["ASH"], {"OD2": 1}, {"OD1": 2, "OD2": 1}),
+        (["GLH"], {"OE2": 1}, {"OE1": 2, "OE2": 1}),
+        (["LYN"], {"NZ": 2}, {"NZ": 1}),
+    ],
+)
+def test_hydrogen_bond_features_protonation_states(names, donors, acceptors):
+    """Protonation states have the donors and acceptors of the hydrogens
+    their name specifies, not their parent residue's."""
+    for res in names:
+        for fn, key, expected in [
+            (hydrogen_bond_donor, "hbond_donors", donors),
+            (hydrogen_bond_acceptor, "hbond_acceptors", acceptors),
+        ]:
+            for atom in ["ND1", "NE2", "OD1", "OD2", "OE1", "OE2", "NZ"]:
+                d = {"residue_name": res, "atom_type": atom}
+                fn(f"A:{res}:1:{atom}", d, return_array=True)
+                assert d[key] == expected.get(atom, 0), (res, atom, key)
+            d = {"residue_name": res, "atom_type": "CA"}
+            fn(f"A:{res}:1", d, return_array=True)
+            assert d[key] == sum(expected.values()), (res, key)

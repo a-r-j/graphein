@@ -892,9 +892,23 @@ HYDROGEN_BOND_DONORS: dict[str, dict[str, int]] = {
     "THR": {"OG1": 1},
     "TYR": {"OH": 1},
     "TRP": {"NE1": 1},
+    # Amber/CHARMM protonation states
+    "ASH": {"OD2": 1},
+    "GLH": {"OE2": 1},
+    "HID": {"ND1": 1},
+    "HIE": {"NE2": 1},
+    "HIP": {"ND1": 1, "NE2": 1},
+    "HSD": {"ND1": 1},
+    "HSE": {"NE2": 1},
+    "HSP": {"ND1": 1, "NE2": 1},
+    "LYN": {"NZ": 2},
 }
 """
 Number of hydrogen bonds that a donor atom can donate, if more than one.
+
+Protonation states have entries of their own, for the hydrogens their name
+specifies. ``HIS`` doesn't specify any, so both its nitrogens are donors and
+acceptors.
 
 9 amino acids (alanine, cysteine, glycine, isoleucine, leucine, methionine,
 phenylalanine, proline, valine) have no hydrogen donor or acceptor atoms in
@@ -913,9 +927,20 @@ HYDROGEN_BOND_ACCEPTORS: dict[str, dict[str, int]] = {
     "SER": {"OG": 2},
     "THR": {"OG1": 2},
     "TYR": {"OH": 1},
+    # Amber/CHARMM protonation states. HIP and HSP have no acceptors.
+    "ASH": {"OD1": 2, "OD2": 1},
+    "GLH": {"OE1": 2, "OE2": 1},
+    "HID": {"NE2": 1},
+    "HIE": {"ND1": 1},
+    "HSD": {"NE2": 1},
+    "HSE": {"ND1": 1},
+    "LYN": {"NZ": 1},
 }
 """
 Number of hydrogen bonds that an acceptor atom can accept, if more than one.
+
+Protonation states have entries of their own (see
+:const:`HYDROGEN_BOND_DONORS`).
 
 9 amino acids (alanine, cysteine, glycine, isoleucine, leucine, methionine,
 phenylalanine, proline, valine) have no hydrogen donor or acceptor atoms in

@@ -463,16 +463,17 @@ HBOND_RESIDUE_VARIANTS: dict[str, str] = {
     res: parent
     for res, parent in NON_STANDARD_RESIS_PARENT.items()
     if parent in HYDROGEN_BOND_DONORS.keys() | HYDROGEN_BOND_ACCEPTORS.keys()
+    and res not in HYDROGEN_BOND_DONORS.keys() | HYDROGEN_BOND_ACCEPTORS.keys()
     and res not in MODIFIED_SIDE_CHAIN_RESIS
 }
-"""Residue variants (D-amino acids and Amber/CHARMM protonation states) with
-the same side chain hydrogen bond donors and acceptors as their parent
-residue: the entries of
+"""Residue variants (e.g. D-amino acids) with the same side chain hydrogen bond
+donors and acceptors as their parent residue: the entries of
 :const:`~graphein.protein.resi_atoms.NON_STANDARD_RESIS_PARENT` with a parent
 that has side chain donors or acceptors, except
-:const:`MODIFIED_SIDE_CHAIN_RESIS`. Protonation states are approximated by the
-parent residue (e.g. the protonated ``OD2`` of ``ASH`` is an acceptor, not a
-donor)."""
+:const:`MODIFIED_SIDE_CHAIN_RESIS` and residues with their own entries in
+:const:`~graphein.protein.resi_atoms.HYDROGEN_BOND_DONORS` or
+:const:`~graphein.protein.resi_atoms.HYDROGEN_BOND_ACCEPTORS` (Amber/CHARMM
+protonation states, e.g. ``HID``, ``ASH``)."""
 
 
 def add_hydrogen_bond_interactions(
@@ -494,7 +495,8 @@ def add_hydrogen_bond_interactions(
     oxygens (``O`` and ``OXT``) are acceptors.
 
     Side chain atoms of the residue variants in :const:`HBOND_RESIDUE_VARIANTS`
-    (e.g. ``HIE``, ``DSN``) are matched to those of their parent residue.
+    (e.g. ``DSN``) are matched to those of their parent residue. Amber/CHARMM
+    protonation states (e.g. ``HIE``, ``ASH``) have their own.
     Side chain atoms of other residues (e.g. ligands, or modified residues
     such as ``SEP``) are not considered.
 
@@ -550,7 +552,7 @@ def add_hydrogen_bond_interactions(
         )
         return
 
-    # Map residue variants (e.g. HIE, DSN) to their parent residue
+    # Map residue variants (e.g. DSN) to their parent residue
     parent = df["residue_name"].replace(HBOND_RESIDUE_VARIANTS)
     res_atom = parent + ":" + df["atom_name"]
     sc_donors = [

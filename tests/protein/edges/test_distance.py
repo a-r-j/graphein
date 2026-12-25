@@ -413,7 +413,7 @@ def test_add_hydrogen_bond_interactions_md_residue_names(variant):
     [
         ("SER", "DSN"),
         ("THR", "DTH"),
-        ("HIS", "HIE"),
+        ("HIS", "DHI"),
         ("HIS", "HSD"),
         ("ASP", "ASH"),
         ("ASP", "DAS"),
@@ -445,6 +445,83 @@ def test_add_hydrogen_bond_interactions_residue_variants(res_name, variant):
     u_new = u.replace(f":{res_name}:", f":{variant}:", 1)
     assert u_new in g
     assert g.has_edge(u_new, v)
+
+
+@pytest.mark.parametrize(
+    "parent,variant,donors,acceptors",
+    [
+        ("HIS", "HID", {"ND1"}, {"NE2"}),
+        ("HIS", "HSE", {"NE2"}, {"ND1"}),
+        ("HIS", "HIP", {"ND1", "NE2"}, set()),
+        ("ASP", "ASH", {"OD2"}, {"OD1", "OD2"}),
+        ("GLU", "GLH", {"OE2"}, {"OE1", "OE2"}),
+        ("LYS", "LYN", {"NZ"}, {"NZ"}),
+    ],
+)
+def test_add_hydrogen_bond_interactions_protonation_states(
+    parent, variant, donors, acceptors
+):
+    """Side chain atoms of protonation states only donate if their name says
+    they have a hydrogen, and only accept if they have a free lone pair."""
+    df = read_pdb_to_dataframe(DATA_PATH)
+    df.loc[df["residue_name"] == parent, "residue_name"] = variant
+    g = _hbond_graph("atom", df=df, hbond_types=["bb-sc", "sc-sc"])
+    side_chain = donors | acceptors
+    edges = [
+        (g.nodes[a], g.nodes[b])
+        for u, v in get_edges_by_bond_type(g, "hbond")
+        for a, b in [(u, v), (v, u)]
+        if g.nodes[a]["residue_name"] == variant
+        and g.nodes[a]["atom_type"] in side_chain
+        and g.nodes[b]["residue_name"] != variant
+    ]
+    assert edges
+    for atom, partner in edges:
+        name = atom["atom_type"]
+        assert (name in donors and _is_acceptor(partner)) or (
+            name in acceptors and _is_donor(partner)
+        ), (name, partner["residue_name"], partner["atom_type"])
+
+
+@pytest.mark.parametrize(
+    "variant,atom,partner_atom",
+    [("ASH", "OD2", "O"), ("GLH", "OE2", "O"), ("LYN", "NZ", "N")],
+)
+def test_add_hydrogen_bond_interactions_protonation_state_gains_role(
+    variant, atom, partner_atom
+):
+    """A protonated carboxylate can donate, and a neutral lysine can accept,
+    unlike their parent residues."""
+    parent = {"ASH": "ASP", "GLH": "GLU", "LYN": "LYS"}[variant]
+    df = read_pdb_to_dataframe(DATA_PATH)
+    is_atom = (df["residue_name"] == parent) & (df["atom_name"] == atom)
+    row = df.loc[is_atom].iloc[0]
+    # Put a backbone atom of another chain's residue 3A from the side chain
+    partner = (
+        (df["chain_id"] != row["chain_id"])
+        & (df["residue_number"] == 50)
+        & (df["atom_name"] == partner_atom)
+    )
+    partner &= df["chain_id"] == df.loc[partner, "chain_id"].iloc[0]
+    assert partner.sum() == 1
+    xyz = ["x_coord", "y_coord", "z_coord"]
+    df.loc[partner, xyz] = row[xyz].to_numpy(dtype=float) + [3.0, 0.0, 0.0]
+
+    def has_edge(res_name):
+        renamed = df.copy()
+        residue = (df["chain_id"] == row["chain_id"]) & (
+            df["residue_number"] == row["residue_number"]
+        )
+        renamed.loc[residue, "residue_name"] = res_name
+        g = _hbond_graph("atom", df=renamed, hbond_types="bb-sc")
+        u = f"{row['chain_id']}:{res_name}:{row['residue_number']}:{atom}"
+        p = df.loc[partner].iloc[0]
+        v = f"{p['chain_id']}:{p['residue_name']}:50:{partner_atom}"
+        assert u in g and v in g
+        return g.has_edge(u, v)
+
+    assert not has_edge(parent)
+    assert has_edge(variant)
 
 
 def _helical_backbone_hbond(g: nx.Graph) -> tuple[str, str]:

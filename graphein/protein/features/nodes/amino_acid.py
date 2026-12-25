@@ -191,7 +191,8 @@ def hydrogen_bond_donor(
 
     Residue variants in
     :const:`~graphein.protein.edges.distance.HBOND_RESIDUE_VARIANTS` (e.g.
-    ``HID``, ``DSN``) count their parent residue's side chain donors.
+    ``DSN``) count their parent residue's side chain donors. Amber/CHARMM
+    protonation states (e.g. ``HID``, ``ASH``) count their own.
 
     :param n: Node id
     :type n: str
@@ -240,7 +241,8 @@ def hydrogen_bond_acceptor(
 
     Residue variants in
     :const:`~graphein.protein.edges.distance.HBOND_RESIDUE_VARIANTS` (e.g.
-    ``HID``, ``DSN``) count their parent residue's side chain acceptors.
+    ``DSN``) count their parent residue's side chain acceptors. Amber/CHARMM
+    protonation states (e.g. ``HID``, ``ASH``) count their own.
 
     :param n: Node id
     :type n: str
