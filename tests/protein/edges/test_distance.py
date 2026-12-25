@@ -1547,6 +1547,21 @@ def test_ring_stacking_truncated_ring(func, atom):
     assert all("A:PHE:33" not in e for e in g.edges())
 
 
+@pytest.mark.parametrize("atom", ["CG", "CZ"])
+@pytest.mark.parametrize(
+    "func", RING_STACKING_FUNCTIONS, ids=lambda f: f.__name__
+)
+def test_ring_stacking_nan_coordinate(func, atom):
+    """A ring with a NaN coordinate is skipped, whether or not the atom is
+    one of those its normal is computed from (CG is, CZ isn't)."""
+    df = read_pdb_to_dataframe(DATA_PATH)
+    is_atom = _residue_atoms(df, "A:PHE:33") & (df["atom_name"] == atom)
+    assert is_atom.sum() == 1
+    df.loc[is_atom, "x_coord"] = np.nan
+    g = _interaction_graph(func, df)
+    assert all("A:PHE:33" not in e for e in g.edges())
+
+
 def test_ring_stacking_atom_graph():
     """On atom graphs, every ring atom of one ring is joined to every ring
     atom of the other."""

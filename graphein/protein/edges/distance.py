@@ -997,7 +997,7 @@ def _ring_stacking(
     each conformer of a residue has a ring of its atoms with that alt_loc
     and those without one, and every ring atom of one ring is joined to
     every ring atom of the other. Rings missing any ring atom (e.g.
-    truncated side chains) or whose
+    truncated side chains), with a NaN or infinite coordinate or whose
     :const:`~graphein.protein.resi_atoms.RING_NORMAL_ATOMS` are collinear are
     skipped, as are pairs of rings with the same centroid.
 
@@ -1025,6 +1025,8 @@ def _ring_stacking(
         if not set(AA_RING_ATOMS[resname]) - {"CD", "CE"} <= set(
             ring["atom_name"]
         ):
+            continue
+        if not np.isfinite(ring[xyz].to_numpy(dtype=float)).all():
             continue
         normal = compute_ring_normal(ring)
         if not np.linalg.norm(normal) > 0:  # collinear normal atoms
